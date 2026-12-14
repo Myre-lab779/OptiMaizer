@@ -90,6 +90,22 @@ def to_binary_season(series):
     return values, unrecognized
 
 
+def optimal_fertilizer(params, fert_range=None):
+    """Fertilizer rate (kg/ha) at the peak of the fitted quadratic curve.
+
+    Yield = B0 + B1*I + B2*Fc + B3*Fc^2 + B4*R + B5*S,  where Fc = fertilizer - F_mean.
+    Setting the derivative to zero:  dY/dFc = B2 + 2*B3*Fc = 0  ->  Fc* = -B2 / (2*B3).
+    Optimal fertilizer = Fc* + F_mean, kept within the range of the dataset.
+    Returns None if the curve has no peak (B3 >= 0).
+    """
+    if params["B3"] >= 0:
+        return None
+    f_opt = -params["B2"] / (2 * params["B3"]) + params["F_mean"]
+    if fert_range is not None:
+        f_opt = min(max(f_opt, fert_range[0]), fert_range[1])
+    return f_opt
+
+
 def train_model(df, yield_unit_choice, fert_unit_choice, kg_per_bag):
     cols = list(df.columns)
     found = {
@@ -389,6 +405,15 @@ with y_col2:
         y_val = st.session_state.calculated_yield
         y_disp = f"{y_val / 1000:,.2f} MT/ha" if yield_mt else f"{y_val:,.2f} kg/ha"
         st.markdown(f"<div class='result-box'>🌽 Calculated Yield: {y_disp}</div>", unsafe_allow_html=True)
+
+        # Optimal fertilizer rate: peak of the fitted quadratic (dY/dFc = 0)
+        f_opt = optimal_fertilizer(mp, DEFAULT_RANGES["fert_range"])
+        if f_opt is not None:
+            st.markdown(
+                f"<div class='result-box'>🌱 Optimal Fertilizer: {f_opt:,.2f} kg/ha "
+                f"(about {f_opt / kg_per_bag:,.2f} bags/ha)</div>",
+                unsafe_allow_html=True)
+            st.caption("Yield-maximizing rate: the peak of the fitted quadratic curve, within the range of the dataset.")
 
 st.divider()
 
